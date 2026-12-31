@@ -41,6 +41,7 @@
 
  export default {
    name: 'CloudPlaylist',
+   inject: ['playTrack'],
    data() {
      return {
      }
@@ -67,7 +68,6 @@
        this.scrollToCurrentTrack();
      },
      cloudTrackInfos: {
-       // eslint-disable-next-line no-unused-vars
        handler: function(val, oldVal) {
          /* Play music when first time load cloud list. */
          if (oldVal.length === 0 && val.length > 0) {
@@ -95,7 +95,7 @@
    methods: {
      playItem(index) {
        this.$store.commit('setPlaySource', 'cloud');
-       this.$root.$emit("playTrack", index);
+       this.playTrack(index);
      },
 
      switchPlaylist(index) {

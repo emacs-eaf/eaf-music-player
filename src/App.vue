@@ -1,26 +1,9 @@
 <template>
-  <div id="app">
-    <Main />
-  </div>
+  <Main />
 </template>
 
-<script>
- import Main from './components/Main.vue'
- 
- export default {
-   name: 'App',
-   components: {
-     Main
-   },
-   data() {
-     return {
-     }
-   },
-   props: {
-   },
-   mounted() {
-   }
- }
+<script setup>
+import Main from "./components/Main.vue"
 </script>
 
 <style>

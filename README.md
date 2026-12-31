@@ -15,6 +15,13 @@ Music Player application for the [Emacs Application Framework](https://github.co
 (require 'eaf-music-player)
 ```
 
+### Build the frontend
+
+Use Node.js 22.13+ (22.x) or Node.js 24+ and run `npm ci`, `npm run lint`,
+then `npm run build`. EAF loads `dist/index.html` through Qt WebEngine and
+rewrites its asset URLs to `file://`. Keep the production bundle as a deferred
+classic script. Playback requires the Qt WebChannel supplied by EAF.
+
 ### Usage
 
 * `eaf-open-music-player`: Open EAF music player with local directory.

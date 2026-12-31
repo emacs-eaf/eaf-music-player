@@ -31,6 +31,7 @@
 
  export default {
    name: 'LocalPlaylist',
+   inject: ['playTrack'],
    data() {
      return {
      }
@@ -79,7 +80,7 @@
 
      playItem(index) {
        this.$store.commit('setPlaySource', 'local');
-       this.$root.$emit("playTrack", index);
+       this.playTrack(index);
      },
 
      padNumber(num, size) {

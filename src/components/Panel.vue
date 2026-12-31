@@ -64,11 +64,13 @@
 </template>
 
 <script>
+ import { markRaw } from "vue";
  import { mapState, mapGetters } from "vuex";
  import AudioMotionAnalyzer from 'audiomotion-analyzer';
 
  export default {
-   name: 'Panel',
+   name: 'PlaybackPanel',
+   emits: ['getCurrentTime'],
    data() {
      return {
        audioSource: "",
@@ -86,7 +88,7 @@
        playIcon: "play-circle",
        playOrderIcon: "list",
        iconKey: 1,
-       audioMotion: Object,
+       audioMotion: null,
      }
    },
    computed: {
@@ -154,14 +156,13 @@
      // settings
      window.loadSettings = this.loadSettings;
 
-     this.audioMotion = new AudioMotionAnalyzer(
+     this.audioMotion = markRaw(new AudioMotionAnalyzer(
        document.getElementById('audio-visual'),
        {
          source: document.getElementById('audio')
        }
-     )
+     ))
 
-     this.$root.$on("playTrack", this.playTrack);
      let that = this;
      this.$refs.player.addEventListener("ended", this.handlePlayFinish);
      this.$refs.player.addEventListener('timeupdate', () => {
@@ -339,25 +340,23 @@
 
      // player
      playAudioSource(source) {
-       if (source) {
-         this.audioSource = source;
-         this.playIcon = "pause-circle";
-         this.$refs.player.load();
-         var playPromise = this.$refs.player.play();
-         if (playPromise !== undefined) {
-           // eslint-disable-next-line no-unused-vars
-           playPromise.then(_ => {}).catch(error => {});
-         }
-       } else {
-         var pausePromise = this.$refs.player.pause();
-         if (pausePromise !== undefined) {
-           // eslint-disable-next-line no-unused-vars
-           pausePromise.then(_ => {}).catch(error => {});
-         }
+       this.audioSource = source || "";
+       const player = this.$refs.player;
+       if (!source) {
+         player.pause();
          this.playIcon = "play-circle";
+         return;
        }
+
+       this.playIcon = "pause-circle";
+       // Wait for Vue to update <source> before loading the selected track.
+       this.$nextTick(() => {
+         if (this.audioSource !== source) return;
+         player.load();
+         player.play()?.catch(() => {});
+       });
      },
-     
+
      playTrack(index) {
        var track;
        if (this.isLocalPlaySource) {
@@ -422,14 +421,13 @@
        } else {
          total = this.cloudTrackInfos.length;
        }
-       var min = 0;
-       var max = total;
-       var randomIndex = Math.floor(Math.random() * (max - min + 1)) + min;
-       this.playTrack(randomIndex);
+       if (total > 0) {
+         this.playTrack(Math.floor(Math.random() * total));
+       }
      },
 
      playAgain() {
-       var currentIndex = -1;
+       var currentIndex;
        if (this.isLocalPlaySource) {
          currentIndex = this.localCurrentTrackIndex;
        } else {

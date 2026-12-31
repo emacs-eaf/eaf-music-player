@@ -1,9 +1,6 @@
-import Vue from "vue"
-import Vuex from "vuex"
+import { createStore } from "vuex"
 
-Vue.use(Vuex)
-
-const store = new Vuex.Store({
+const store = createStore({
     state: {
         // settings
         settings: {},
@@ -14,7 +11,7 @@ const store = new Vuex.Store({
         localTrackInfos: [],
 
         // lyric
-        currentLyric: "",
+        currentLyric: [],
         currentCover: "",
         lyricColor: "#CCCCCC",
 
@@ -95,8 +92,8 @@ const store = new Vuex.Store({
         // sort
         sortTrackInfos(state, compareType) {
             var isLocal = isLocalSourceType(state.displaySource)
-            var trackInfos = null;
-            var currentTrack = null;
+            var trackInfos;
+            var currentTrack;
             if (isLocal) {
                 currentTrack = state.localTrackInfos[state.localCurrentTrackIndex];
                 trackInfos = state.localTrackInfos;

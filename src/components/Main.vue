@@ -15,6 +15,7 @@
         :style="{ 'margin-bottom': panelHeight }">
       </LyricPanel>
       <Panel
+        ref="playerPanel"
         @getCurrentTime="getCurrentTime"
         :style="{ 'height': panelHeight }">
       </Panel>
@@ -22,12 +23,17 @@
   </div>
 </template>
 <script>
- import ContentPanel from '@/components/ContentPanel.vue'
- import Panel from '@/components/Panel.vue'
- import LyricPanel from '@/components/LyricPanel.vue'
+ import ContentPanel from './ContentPanel.vue'
+ import Panel from './Panel.vue'
+ import LyricPanel from './LyricPanel.vue'
  import { QWebChannel } from "qwebchannel";
  export default {
-   name: 'App',
+   name: 'MusicPlayer',
+   provide() {
+     return {
+       playTrack: index => this.$refs.playerPanel.playTrack(index)
+     }
+   },
    components: {
      ContentPanel,
      Panel,
@@ -45,8 +51,7 @@
    props: {
    },
    created() {
-     // eslint-disable-next-line no-undef
-     new QWebChannel(qt.webChannelTransport, channel => {
+     new QWebChannel(window.qt.webChannelTransport, channel => {
        window.pyobject = channel.objects.pyobject;
      });
    },

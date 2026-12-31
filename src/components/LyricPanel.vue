@@ -38,10 +38,6 @@
    },
    computed: {
      ...mapState([
-       "currentTrack",
-       "currentTrackIndex",
-       "numberWidth",
-       "fileInfos",
        "currentLyric",
        "currentCover",
        "lyricColor",
@@ -83,13 +79,6 @@
         }
         
       }
-     },
-     currentTrack: {
-       // eslint-disable-next-line no-unused-vars
-       handler: function(val, oldVal) {
-         window.pyobject.vue_update_current_track(val);
-         this.$root.$emit("currentTrackVisibleInPlayList");
-       }
      }
    },
    mounted() {
