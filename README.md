@@ -27,6 +27,15 @@ classic script. Playback requires the Qt WebChannel supplied by EAF.
 * `eaf-open-music-player`: Open EAF music player with local directory.
 * `eaf-open-cloud-music`: Open EAF music player with Netease favorite list, only for Chinese user.
 
+### NetEase QR sign-in
+
+Scan the code in the official NetEase Cloud Music app and confirm on your phone.
+Expired or rejected codes stop polling. Choose **重新扫码** to request a new
+code. If NetEase reports 8821, check the official app for verification prompts
+or use its **我的客服 → 联系客服** menu. The player cannot approve a rejected
+sign-in. A fresh installation starts signed out. No browser login is required.
+The player can reuse its own saved login on the next start.
+
 ### Dependency List
 
 | Package                     | Description            |

@@ -107,6 +107,18 @@ class AppBuffer(BrowserBuffer):
         # netease backend
         self._netease_backend = NeteaseBackend(self)
 
+    def destroy_buffer(self):
+        self._netease_backend.close()
+        super().destroy_buffer()
+
+    @QtCore.pyqtSlot()
+    def vue_start_cloud_login(self):
+        self._netease_backend.start_login()
+
+    @QtCore.pyqtSlot()
+    def vue_cancel_cloud_login(self):
+        self._netease_backend.cancel_login()
+
     def init_icons(self):
         # Change svg file color on Python side, it's hard to change svg color on JavaScript.
         for svg in os.listdir(self.icon_dir):

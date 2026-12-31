@@ -2,6 +2,7 @@ import hashlib
 import json
 import os.path
 import random
+import tempfile
 from base64 import b64encode
 from enum import Enum
 from typing import List, Optional, Union
@@ -29,9 +30,6 @@ PUBLIC_KEY = '''-----BEGIN PUBLIC KEY-----
 MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB
 -----END PUBLIC KEY-----'''
 BASE64 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-
-
-HTTP_DEFAULT_COOKIES = '__remember_me=true; NMTID=87c5691ddbb8ad34dee6980781bb0d09; _ntes_nuid=ae70727d77e51f03a4a11c026fcc2fe3; MUSIC_A=bf8bfeabb1aa84f9c8c3906c04a04fb864322804c83f5d607e91a04eae463c9436bd1a17ec353cf780b396507a3f7464e8a60f4bbc019437993166e004087dd32d1490298caf655c2353e58daa0bc13cc7d5c198250968580b12c1b8817e3f5c807e650dd04abd3fb8130b7ae43fcc5b'
 
 
 def rsa_encrypt(buffer: bytes, key: str) -> bytes:
@@ -95,42 +93,40 @@ class NeteaseMusicApi(BaseProvider):
         self._session = requests.session()
         self._session.headers['User-Agent'] = USER_AGENT
         self._session.headers['Referer'] = 'https://music.163.com'
-        # self._session.headers['X-Real-IP'] = '27.18.2.122'
-        # self._session.headers['X-Forwarded-For'] = '27.18.2.122'
-
-        # load cookies
-        self._unikey = ''
         self._load_cookies()
         self.user_id = 0
 
-    def _load_default_cookies(self):
-        kvs = [kv for kv in HTTP_DEFAULT_COOKIES.split('; ')]
-        cookies = {}
-        for kv in kvs:
-            k, v = kv.split('=')
-            cookies[k] = v
-        self._session.cookies = requests.utils.cookiejar_from_dict(cookies)
-
-    def _load_cookies_from_file(self, file_path: str):
-        with open(file_path, 'r') as fp:
-            data = fp.read()
-        cookies = json.loads(data)
-        self._session.cookies = requests.utils.cookiejar_from_dict(cookies)
-
     def _load_cookies(self):
-        cookie_file = get_cookie_cache_file('netease.json')
-        if os.path.exists(cookie_file):
-            logger.debug(f'load cookies from file: {cookie_file}')
-            self._load_cookies_from_file(cookie_file)
-        else:
-            logger.debug('load default cookies')
-            self._load_default_cookies()
+        # A clean installation should start with an empty, private session.
+        try:
+            with open(get_cookie_cache_file('netease.json'), encoding='utf-8') as fp:
+                cookies = json.load(fp)
+            if not isinstance(cookies, dict) or not all(
+                isinstance(value, str) for value in cookies.values()
+            ):
+                raise ValueError('Invalid login cache')
+            self._session.cookies = requests.utils.cookiejar_from_dict(cookies)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            logger.warning('Cannot read NetEase login cache. Sign in again.')
 
     def _save_cookies(self):
         cookie_file = get_cookie_cache_file('netease.json')
         cookies = requests.utils.dict_from_cookiejar(self._session.cookies)
-        with open(cookie_file, 'w') as fp:
-            fp.write(json.dumps(cookies))
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
+                                             dir=os.path.dirname(cookie_file),
+                                             delete=False) as tmp:
+                temp_path = tmp.name
+                json.dump(cookies, tmp)
+            os.replace(temp_path, cookie_file)
+        except OSError:
+            logger.warning('Cannot save NetEase login for the next session.')
+        finally:
+            if temp_path and os.path.exists(temp_path):
+                os.unlink(temp_path)
 
     def fetch_lyric(self, name: str, artist: str = '', album: str = '', song_id: int = 0) -> Optional[str]:
         if song_id == 0:
@@ -207,11 +203,10 @@ class NeteaseMusicApi(BaseProvider):
 
     def is_login(self) -> bool:
         self.user_id = self.get_user_id()
-        logger.debug(f'user id: {self.user_id}')
         return bool(self.user_id)
 
     def get_user_id(self) -> int:
-        resp = self.api_user_account()
+        resp = self.api_user_account() or {}
         account = resp.get('account', None)
         if not account:
             return 0
@@ -219,20 +214,6 @@ class NeteaseMusicApi(BaseProvider):
         if status != 0:
             return 0
         return account.get('id', 0)
-
-    def login_qr_create(self):
-        qr_result = self.api_login_qr_key()
-        self._unikey = qr_result.get('unikey', '')
-        if not self._unikey:
-            qrcode = ''
-        else:
-            qrcode = self.api_login_qr_create(self._unikey)
-        return {
-            'qrcode': qrcode
-        }
-
-    def login_qr_check(self):
-        return self.api_login_qr_check(self._unikey)
 
     def get_playlist_songs(self, playlist_id: int) -> Optional[List]:
         detail_resp = self.api_playlist_detail(playlist_id)
@@ -266,7 +247,7 @@ class NeteaseMusicApi(BaseProvider):
     def get_user_playlist(self):
         if not self.user_id:
             self.user_id = self.get_user_id()
-        if not self.get_user_id:
+        if not self.user_id:
             logger.error('get user id failed')
             return
         limit = 30
@@ -337,7 +318,7 @@ class NeteaseMusicApi(BaseProvider):
             'type': 1
         }
         resp = self._post(url, data, crypto=ApiCrypto.WeApi)
-        if resp.get('code', 0) == 803:
+        if resp and resp.get('code') == 803:
             logger.info('scan qrcode login success, start save cookies')
             self._save_cookies()
         return resp

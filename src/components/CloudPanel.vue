@@ -36,47 +36,47 @@
    },
    methods: {
      playItem(index) {
-       this.$refs.playlist.playItem(index);
+       this.$refs.playlist?.playItem(index);
      },
 
      scrollUp() {
-       this.$refs.playlist.scrollUp();
+       this.$refs.playlist?.scrollUp();
      },
 
      scrollDown() {
-       this.$refs.playlist.scrollDown();
+       this.$refs.playlist?.scrollDown();
      },
 
      scrollUpPage() {
-       this.$refs.playlist.scrollUpPage();
+       this.$refs.playlist?.scrollUpPage();
      },
 
      scrollDownPage() {
-       this.$refs.playlist.scrollDownPage();
+       this.$refs.playlist?.scrollDownPage();
      },
 
      scrollToBegin() {
-       this.$refs.playlist.scrollToBegin();
+       this.$refs.playlist?.scrollToBegin();
      },
 
      scrollToBottom() {
-       this.$refs.playlist.scrollToBottom();
+       this.$refs.playlist?.scrollToBottom();
      },
 
      playlistPrev() {
-       this.$refs.playlist.playlistPrev();
+       this.$refs.playlist?.playlistPrev();
      },
 
      playlistNext() {
-       this.$refs.playlist.playlistNext();
+       this.$refs.playlist?.playlistNext();
      },
 
      scrollPlaylistUp() {
-       this.$refs.playlist.scrollPlaylistUp();
+       this.$refs.playlist?.scrollPlaylistUp();
      },
 
      scrollPlaylistDown() {
-       this.$refs.playlist.scrollPlaylistDown();
+       this.$refs.playlist?.scrollPlaylistDown();
      },
    },
    props: {
