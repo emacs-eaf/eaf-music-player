@@ -23,6 +23,7 @@ const store = createStore({
         // cloud
         cloudLoginState: true,
         cloudLoginQr: '',
+        cloudLoginError: '',
         cloudCurrentTrackIndex: -1,
         cloudNumberWidth: 0,
         cloudTrackInfos: [],
@@ -200,7 +201,8 @@ const store = createStore({
         },
 
         updateCloudLoginQr(state, val) {
-            state.cloudLoginQr = val;
+            state.cloudLoginQr = val.qrcode || '';
+            state.cloudLoginError = val.error || '';
         },
         updateCloudLoginState(state, val) {
             state.cloudLoginState = val;

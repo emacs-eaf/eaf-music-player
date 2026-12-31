@@ -369,10 +369,9 @@
        if (track !== undefined) {
          this.$store.commit('updatePlayTrackInfo', track);
          this.currentCover = "";
+         this.playAudioSource(track.path);
          window.pyobject.vue_update_current_track(this.playSource,
                                                   this.currentPlayTrackKey);
-
-         this.playAudioSource(track.path);
        } else {
          console.log(`play track index: ${index} failed`);
        }
@@ -448,7 +447,7 @@
      },
 
      cloudUpdateLoginQr(val) {
-       this.$store.commit("updateCloudLoginQr", val.qrcode);
+       this.$store.commit("updateCloudLoginQr", val);
      },
 
      cloudUpdateLoginState(val) {

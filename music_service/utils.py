@@ -1,6 +1,7 @@
 import logging
 import os.path
 import platform
+import tempfile
 
 import requests
 
@@ -37,12 +38,49 @@ def _download_file(url, filename) -> bool:
     if not url:
         return False
     url = url.strip()
-    response = requests.get(url, stream=True, timeout=5)
-    with open(filename, 'wb') as file:
-        for chunk in response.iter_content(chunk_size=4096):
-            if chunk:
-                file.write(chunk)
-    return os.path.exists(filename)
+    with requests.get(url, stream=True, timeout=5) as response:
+        if response.status_code != 200:
+            return False
+        with open(filename, 'wb') as file:
+            for chunk in response.iter_content(chunk_size=4096):
+                if chunk:
+                    file.write(chunk)
+    return os.path.getsize(filename) > 0
+
+
+def is_audio_file(path):
+    if not os.path.isfile(path):
+        return False
+    from mutagen import File, MutagenError
+    try:
+        media = File(path)
+        return media is not None and getattr(media.info, 'length', 0) > 0
+    except (MutagenError, OSError, ValueError):
+        return False
+
+
+def cache_audio(get_url, path):
+    """Publish only complete audio, preserving existing files on failure."""
+    for attempt in range(3):
+        # Provider URLs expire. Resolve again after a transport failure.
+        url = get_url()
+        if not url:
+            return False
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(path),
+                                         suffix='.mp3', delete=False) as tmp:
+            temp_path = tmp.name
+        try:
+            if not _download_file(url, temp_path) or not is_audio_file(temp_path):
+                return False
+            os.replace(temp_path, path)
+            return True
+        except requests.RequestException:
+            logger.warning('Track transfer failed (attempt %d)', attempt + 1)
+        finally:
+            if os.path.exists(temp_path):
+                os.unlink(temp_path)
+    return False
+
 
 def download_file(url, filename) -> bool:
     for i in range(3):

@@ -1,11 +1,10 @@
 import json
 import os.path
-import queue
-import shutil
 import time
+from pathlib import Path
 from typing import Any
 
-from core.utils import PostGui, get_emacs_var
+from core.utils import PostGui, get_emacs_var, message_to_emacs
 from core.webengine import BrowserBuffer
 from PyQt6.QtCore import QThread, pyqtSignal
 
@@ -60,7 +59,6 @@ class NeteaseBackend:
         self._current_playlist_id = 0
         self._user_playlists = []
 
-        self._cache_queue = queue.Queue()
         self._logined = False
 
         self.music_cache_dir = get_emacs_var("eaf-music-cache-dir")
@@ -69,13 +67,13 @@ class NeteaseBackend:
             logger.debug(f'music cache dir: {self.music_cache_dir}')
 
     def get_music_cache_file(self, name):
-        if not os.path.exists(self.music_cache_dir):
-            os.makedirs(self.music_cache_dir)
+        os.makedirs(self.music_cache_dir, exist_ok=True)
 
         return normalize_path(os.path.join(self.music_cache_dir, name))
 
     def _thread_post(self, exec_func, handle_func=None, handle_arg=None, *args, **kwargs):
         task = SafeThread(exec_func, handle_func, handle_arg, *args, **kwargs)
+        task.finished.connect(lambda: self._thread_caches.remove(task))
         self._thread_caches.append(task)
         task.start()
 
@@ -109,7 +107,6 @@ class NeteaseBackend:
             self._load_like_songs()
 
         self._thread_post(self._api.is_login, self._handle_user_login)
-        self._thread_post(self._start_cache_mp3_task)
 
     def _handle_user_login(self, is_login, _):
         logger.debug(f'login state: {is_login}')
@@ -229,46 +226,41 @@ class NeteaseBackend:
         if not info:
             return
 
-        mp3_name = f"{info['artist']}_{info['name']}.mp3"
-        cache_mp3_file = self.get_music_cache_file(mp3_name)
-        song_status = info.get('status', True)
-        if os.path.exists(cache_mp3_file):
-            self._exec_js('cloudUpdateTrackAudioSource', cache_mp3_file)
-        else:
-            self._cache_quality_mp3(song_id, mp3_name, song_status)
-            if song_status:
-                self._thread_post(self.get_song_url, self._handle_fetch_audio_source, track_unikey, song_id)
-            else:
-                self._thread_post(self.get_song_url_by_other_source,
-                                  self._handle_fetch_audio_source, track_unikey, song_id)
+        name = f"{info['artist']}_{info['name']}.mp3"
+        name = name.replace("/", "_").replace("\\", "_")
+        path = self.get_music_cache_file(name)
+        # WebAudio cannot analyse a cross-origin stream without CORS. Resolve
+        # the selected track to a validated local file outside the GUI thread.
+        self._thread_post(self._prepare_audio, self._handle_fetch_audio_source,
+                          track_unikey, song_id, path, info.get('status', True))
 
-    def get_song_url(self, song_id: int):
-        url = self._api.get_song_url(song_id)
-        if url:
-            return url
-        return self.get_song_url_by_other_source(song_id)
-
-    def get_song_url_by_other_source(self, song_id: int):
-        info = self.get_track_info(song_id)
-        if not info:
+    def _prepare_audio(self, song_id, path, available):
+        if utils.is_audio_file(path):
+            return path
+        if not available:
             return None
-        name = info['name']
-        logger.debug(f'fetch song_id: {song_id}, name: {name} from other source')
-        return music_service.fetch_song_url(name, info['artist'], info['album'])
 
-    def _handle_fetch_audio_source(self, url, track_unikey):
-        if not url:
-            url = ''
-        if self._buffer.is_current_play_track(track_unikey):
-            logger.debug(f'cloudUpdateTrackAudioSource url: {url}')
-            self._exec_js('cloudUpdateTrackAudioSource', url)
+        def resolve():
+            return self._api.get_exhigh_song_url(song_id) or self._api.get_song_url(song_id)
+
+        return path if utils.cache_audio(resolve, path) else None
+
+    def _handle_fetch_audio_source(self, path, track_unikey):
+        if not self._buffer.is_current_play_track(track_unikey):
+            return
+        if path:
+            self._exec_js('cloudUpdateTrackAudioSource', Path(path).resolve().as_uri())
         else:
-            logger.debug('is not current track, ignore')
+            message_to_emacs('Cloud track unavailable. Check your login or select another track.')
 
     def _login_qr_create(self):
-        self._js_post(self._api.login_qr_create, 'cloudUpdateLoginQr')
+        self._thread_post(self._api.login_qr_create, self._handle_qr_created)
 
-        logger.info('start login qrcode check task')
+    def _handle_qr_created(self, result, _):
+        if not result or not result.get('qrcode'):
+            self._exec_js('cloudUpdateLoginQr', {'error': '二维码获取失败，请稍后重试。'})
+            return
+        self._exec_js('cloudUpdateLoginQr', result)
         self._thread_post(self._loop_check_qrcode)
 
     @PostGui()
@@ -285,39 +277,23 @@ class NeteaseBackend:
             try:
                 result = self._api.login_qr_check()
                 code = result.get('code')
-
-                # expired
                 if code == 800:
                     qrcode = self._api.login_qr_create()
-                    logger.debug(f'loign qrcode is expired, renew: {qrcode}')
+                    if not qrcode or not qrcode.get('qrcode'):
+                        break
                     self._post_exec_js('cloudUpdateLoginQr', qrcode)
                 elif code == 803:
-                    logger.debug('login qrcode success')
                     self._do_login_success()
+                    return
+                elif code == 8821:
+                    self._post_exec_js('cloudUpdateLoginQr', {
+                        'error': '网易云音乐拒绝了扫码登录（8821）。请使用官方客户端完成验证。'
+                    })
+                    return
+                elif code not in (801, 802):
                     break
-            except Exception as e:
-                logger.exception(f'login qr check error, {e}')
+            except Exception:
+                logger.warning('QR login check failed')
+                break
             time.sleep(1.0)
-
-    def _cache_quality_mp3(self, song_id: int, mp3_name: str, status: bool):
-        if self._current_playlist_id == self._like_playlist_id:
-            self._cache_queue.put((song_id, mp3_name, status))
-
-    def _start_cache_mp3_task(self):
-        while True:
-            task = self._cache_queue.get()
-            if task:
-                try:
-                    song_id, mp3_name, status = task
-                    if status:
-                        url = self._api.get_exhigh_song_url(song_id)
-                    else:
-                        url = self.get_song_url_by_other_source(song_id)
-                    if url:
-                        temp_file = utils.get_temp_cache_file(mp3_name)
-                        if utils.download_file(url, temp_file):
-                            mp3_file = self.get_music_cache_file(mp3_name)
-                            shutil.move(temp_file, mp3_file)
-                except Exception as e:
-                    logger.exception(f'cache mp3 task, failed: {e}')
-            time.sleep(2)
+        self._post_exec_js('cloudUpdateLoginQr', {'error': '扫码登录失败，请稍后重试。'})

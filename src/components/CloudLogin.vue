@@ -3,7 +3,8 @@
     <div class="container">
       <div class="main">
         <h3>扫码登录</h3>
-        <canvas ref="canvas"></canvas>
+        <p v-if="cloudLoginError" role="alert">{{ cloudLoginError }}</p>
+        <canvas v-show="!cloudLoginError" ref="canvas"></canvas>
       </div>
     </div>
   </div>
@@ -37,16 +38,14 @@ export default {
     }
   },
   computed: mapState([
-    "cloudLoginQr"
+    "cloudLoginQr", "cloudLoginError"
   ]),
   watch: {
     cloudLoginQr: function(qrcode) {
-      console.log('watch new qrcode: ' + qrcode);
-      this.makeQrCode(qrcode);
+      if (qrcode) this.makeQrCode(qrcode);
     }
   },
   mounted() {
-    console.log('cloud login mounted, qrcode: ' + this.cloudLoginQr);
     if (this.cloudLoginQr) {
       this.makeQrCode(this.cloudLoginQr);
     }
@@ -55,6 +54,11 @@ export default {
 </script>
 
 <style>
+.login [role="alert"] {
+  color: #333;
+  margin: 24px;
+}
+
 * {
   margin: 0 auto;
   padding: 0;
