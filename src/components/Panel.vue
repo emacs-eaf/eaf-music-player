@@ -74,6 +74,7 @@
    data() {
      return {
        audioSource: "",
+       playbackAttempt: 0,
        currentTime: "",
        currentCover: "",
        iconCacheDir: "",
@@ -328,32 +329,44 @@
        this.$refs.player.currentTime -= 10;
      },
 
+     async startPlayback() {
+       const attempt = ++this.playbackAttempt;
+       try {
+         await this.$refs.player.play();
+         if (attempt === this.playbackAttempt) this.playIcon = "pause-circle";
+       } catch {
+         // Qt may reject autoplay. Leave the current file ready for a manual retry.
+         if (attempt === this.playbackAttempt) this.playIcon = "play-circle";
+       }
+     },
+
      togglePlayStatus() {
+       // While a cloud file is being cached the media element still holds the old track.
+       if (!this.audioSource) return;
        if (this.$refs.player.paused) {
-         this.$refs.player.play();
-         this.playIcon = "pause-circle";
+         this.startPlayback();
        } else {
+         this.playbackAttempt++;
          this.$refs.player.pause();
          this.playIcon = "play-circle";
        }
      },
 
-     // player
      playAudioSource(source) {
+       const attempt = ++this.playbackAttempt;
        this.audioSource = source || "";
        const player = this.$refs.player;
+       this.playIcon = "play-circle";
        if (!source) {
          player.pause();
-         this.playIcon = "play-circle";
          return;
        }
 
-       this.playIcon = "pause-circle";
        // Wait for Vue to update <source> before loading the selected track.
        this.$nextTick(() => {
-         if (this.audioSource !== source) return;
+         if (attempt !== this.playbackAttempt) return;
          player.load();
-         player.play()?.catch(() => {});
+         this.startPlayback();
        });
      },
 

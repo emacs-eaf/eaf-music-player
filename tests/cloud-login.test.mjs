@@ -1,29 +1,9 @@
 // Run with node --test tests/cloud-login.test.mjs. No Qt, browser or network.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { build } from 'vite'
-import vue from '@vitejs/plugin-vue'
 import { createRenderer, nextTick } from 'vue'
 import { createStore } from 'vuex'
-
-async function loadPanel(t) {
-  const dir = await mkdtemp(new URL('./.login-', import.meta.url))
-  t.after(() => rm(dir, { recursive: true, force: true }))
-  const [{ output }] = await build({
-    configFile: false,
-    logLevel: 'error',
-    plugins: [vue()],
-    build: {
-      write: false,
-      lib: { entry: 'src/components/CloudLogin.vue', formats: ['es'] },
-      rolldownOptions: { external: ['vue', 'vuex', 'qrcode'] }
-    }
-  })
-  const file = dir + '/panel.mjs'
-  await writeFile(file, output.find(chunk => chunk.isEntry).code)
-  return (await import(file)).default
-}
+import { loadPanel } from './load-panel.mjs'
 
 // Render Vue's actual click handlers into plain objects.
 function element(type) {
@@ -43,7 +23,7 @@ const renderer = createRenderer({
 })
 
 test('8821 stops automatic retries and lets the user request a new code', async t => {
-  const panel = await loadPanel(t)
+  const panel = await loadPanel(t, 'CloudLogin')
   const calls = []
   globalThis.window = { pyobject: {
     vue_start_cloud_login: () => calls.push('retry'),
